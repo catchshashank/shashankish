@@ -34,47 +34,11 @@ case "$CELL" in
     python scripts/make_data.py --out data --platforms 10 --graph-every 28
     python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
     case "$CELL" in E1|E1L)
-      python scripts/rank_eval.py --kind hf --model /pilot/runs/P1/P1-lora/model --name "pilot Qwen2.5-0.5B LoRA" --data data --out runs/P1-lora;;   R3L|R3S)   # round 3: pair facts ([PAIR] BACK YES/NO COMMON k) in every FOLLOW/UNFOLLOW line, no GRAPH
-    python scripts/make_data.py --out data --platforms 10 --graph-every 0
-    python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
-    if [ "$CELL" = R3L ]; then
-      python scripts/rank_eval.py --kind hf --model Qwen/Qwen2.5-0.5B --name smoke --data data --out runs/smoke --questions 20 --max-prompts 2 --pair-facts
-      python scripts/train_hf.py --model Qwen/Qwen2.5-0.5B --lora-r 16 --minutes "$MIN" --data data --out runs/R3L --no-eval --pair-facts
-      python scripts/rank_eval.py --kind hf --model runs/R3L/model --name "Qwen2.5-0.5B LoRA, pair facts" --data data --out runs/R3L --pair-facts
-    else
-      python scripts/train_scratch.py --data data --out runs/R3S --minutes "$MIN" --no-eval --pair-facts
-      python scripts/rank_eval.py --kind scratch --model runs/R3S/model.pt --name "scratch 13M, pair facts" --data data --out runs/R3S --pair-facts
-    fi
-    ;;
-esac
+      python scripts/rank_eval.py --kind hf --model /pilot/runs/P1/P1-lora/model --name "pilot Qwen2.5-0.5B LoRA" --data data --out runs/P1-lora;; esac
     case "$CELL" in E1|E1F)
-      python scripts/rank_eval.py --kind hf --model /pilot/runs/P3/P3-full/model --name "pilot Qwen2.5-0.5B full" --data data --out runs/P3-full;;   R3L|R3S)   # round 3: pair facts ([PAIR] BACK YES/NO COMMON k) in every FOLLOW/UNFOLLOW line, no GRAPH
-    python scripts/make_data.py --out data --platforms 10 --graph-every 0
-    python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
-    if [ "$CELL" = R3L ]; then
-      python scripts/rank_eval.py --kind hf --model Qwen/Qwen2.5-0.5B --name smoke --data data --out runs/smoke --questions 20 --max-prompts 2 --pair-facts
-      python scripts/train_hf.py --model Qwen/Qwen2.5-0.5B --lora-r 16 --minutes "$MIN" --data data --out runs/R3L --no-eval --pair-facts
-      python scripts/rank_eval.py --kind hf --model runs/R3L/model --name "Qwen2.5-0.5B LoRA, pair facts" --data data --out runs/R3L --pair-facts
-    else
-      python scripts/train_scratch.py --data data --out runs/R3S --minutes "$MIN" --no-eval --pair-facts
-      python scripts/rank_eval.py --kind scratch --model runs/R3S/model.pt --name "scratch 13M, pair facts" --data data --out runs/R3S --pair-facts
-    fi
-    ;;
-esac
+      python scripts/rank_eval.py --kind hf --model /pilot/runs/P3/P3-full/model --name "pilot Qwen2.5-0.5B full" --data data --out runs/P3-full;; esac
     case "$CELL" in E1|E1S)
-      python scripts/rank_eval.py --kind scratch --model /pilot/runs/P2/P2-scratch/model.pt --name "pilot scratch 13M" --data data --out runs/P2-scratch;;   R3L|R3S)   # round 3: pair facts ([PAIR] BACK YES/NO COMMON k) in every FOLLOW/UNFOLLOW line, no GRAPH
-    python scripts/make_data.py --out data --platforms 10 --graph-every 0
-    python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
-    if [ "$CELL" = R3L ]; then
-      python scripts/rank_eval.py --kind hf --model Qwen/Qwen2.5-0.5B --name smoke --data data --out runs/smoke --questions 20 --max-prompts 2 --pair-facts
-      python scripts/train_hf.py --model Qwen/Qwen2.5-0.5B --lora-r 16 --minutes "$MIN" --data data --out runs/R3L --no-eval --pair-facts
-      python scripts/rank_eval.py --kind hf --model runs/R3L/model --name "Qwen2.5-0.5B LoRA, pair facts" --data data --out runs/R3L --pair-facts
-    else
-      python scripts/train_scratch.py --data data --out runs/R3S --minutes "$MIN" --no-eval --pair-facts
-      python scripts/rank_eval.py --kind scratch --model runs/R3S/model.pt --name "scratch 13M, pair facts" --data data --out runs/R3S --pair-facts
-    fi
-    ;;
-esac
+      python scripts/rank_eval.py --kind scratch --model /pilot/runs/P2/P2-scratch/model.pt --name "pilot scratch 13M" --data data --out runs/P2-scratch;; esac
     ;;
   R2S)
     python scripts/make_data.py --out data --platforms 10 --graph-every 0
