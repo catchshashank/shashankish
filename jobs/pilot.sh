@@ -7,7 +7,7 @@ set -eu
 CODE=${CODE:-$(cd "$(dirname "$0")/.." && pwd)}
 WORK=${WORK:-/tmp/work}
 mkdir -p "$WORK" && cp -r "$CODE"/. "$WORK"/ && cd "$WORK"
-pip install -q "transformers>=4.45" "peft>=0.13" accelerate pandas numpy huggingface_hub pytest
+pip install -q "transformers>=4.45,<5" "peft>=0.13,<0.18" "accelerate<1.11" pandas numpy huggingface_hub pytest
 python -m pytest -q tests
 if [ "${SMOKE:-0}" = 1 ]; then
   DATA="--platforms 3 --users 2500 --creators 40 --days 700"
