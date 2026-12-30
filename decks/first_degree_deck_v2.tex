@@ -1,0 +1,899 @@
+%% Shashank-ish, first-degree version, v2 (render_fd_deck2.py)
+\documentclass[10pt,aspectratio=169]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{txfonts}
+\usepackage{tikz,booktabs,array,graphicx}
+\usetikzlibrary{arrows.meta}
+\usefonttheme{serif}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=black,bg=white}
+\setbeamercolor{frametitle}{fg=black,bg=white}
+\setbeamercolor{structure}{fg=black}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamertemplate{itemize item}{\textbullet}
+\setbeamertemplate{footline}{\hfill{\scriptsize\insertframenumber\,/\,\inserttotalframenumber}\hspace{0.6cm}\vspace{0.3cm}}
+
+\definecolor{newc}{HTML}{1F5FA8}
+\definecolor{remc}{HTML}{C0392B}
+\tikzset{
+  base/.style={circle,draw=black,thick,minimum size=0.42cm,inner sep=0pt,font=\scriptsize},
+  me/.style={base,fill=black,text=white},
+  fc/.style={base,fill=black!22},
+  oc/.style={base,draw=black!35,text=black!45,dashed},
+  newn/.style={draw=newc,line width=1.6pt},
+  gonen/.style={base,draw=remc!70,dotted,thick,text=remc!70},
+  arr/.style={-{Stealth[length=2.4mm,width=1.9mm]},shorten >=0.6pt,shorten <=0.6pt},
+  olde/.style={arr,black!60,line width=0.8pt},
+  newe/.style={arr,newc,line width=1.6pt},
+  reme/.style={arr,remc,line width=1.2pt,dash pattern=on 2.5pt off 1.5pt},
+  hide/.style={arr,black!25,line width=0.6pt,dotted}}
+
+\begin{document}
+
+\begin{frame}
+  \vfill
+  {\Large\bfseries Shashank-ish, first-degree version}\par\medskip
+  {\normalsize The creator, the users tied to the creator, and the ties among them}\par
+  \vfill
+\end{frame}
+
+\begin{frame}{The decision: implement up to the first degree}
+  \small
+  \begin{itemize}\setlength{\itemsep}{0.45em}
+    \item \textbf{Network} = creator A (level 0) + every user who follows A or whom A follows (level 1) + all ties among them. Everyone else is outside.
+    \item \textbf{Only follows count}, in both directions. Other interactions with A (plays, likes, comments, messages) do not make a user first degree. Users who follow A are kept: they are needed for the baseline.
+    \item \textbf{The language stays general.} The grammar is defined for any depth; we \emph{implement} depth 1 for a computational reason, not a conceptual one, and say so in the appendix.
+    \item \textbf{What the first degree buys:} a follow brings in at most one user; an unfollow removes at most one.
+    \item \textbf{Closure is still visible, after the fact:} when creator A follows user E, E's older ties to A's users are revealed with their dates. The nearby-influencer policy shows up as a user who already follows A's contacts entering A's first degree; with the statuses we can also ask whether creators close triangles with high- or low-status users.
+    \item \textbf{Second degree} comes back only as an ablation (first vs first + second), possibly restricted to active users.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{What changed in the language}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+    \toprule
+    \textbf{Change} & \textbf{Why} \\ \midrule
+    Levels 0 and 1 only & Text length \\
+    Status = (followers, followings); \texttt{unf} dropped & Unfollows made are not visible on SoundCloud, so they cannot support a recommendation \\
+    Status measured just before the event ($t-1$) & The oracle must not see the event's own effect \\
+    \textbf{New:} one action word, \texttt{FOLLOW} or \texttt{UNFOLLOW}, + source and target & No code per structure (the old \texttt{EGO\_FOLLOWS}, \dots, and F1--F15). Who is the creator and who is new is read from the ids; this generalises to any depth \\
+    \textbf{New:} each event lists its graph changes: \texttt{[+NODES]} \texttt{[+EDGES]} or \texttt{[-NODES]} \texttt{[-EDGES]} & The model is told how the graph changes instead of having to learn the structural consequences; training is about prediction \\
+    Creator's id written; empty node blocks kept & Consistency check; ``nobody entered / left'' is information \\
+    \texttt{STATUS} line every 7 days & Weekly, roughly how often users log in; refreshes first-degree users whose counts changed through ties outside \\
+    \textbf{New:} \texttt{GRAPH} line every 28 days & Full network: parity check, anchor, and a text can start on any snapshot day \\
+    Users numbered per text (U0 = A, U1, \dots) by first appearance & Texts independent; the numbering itself tells the order of entry; a returning user keeps its number \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Grammar handbook (appendix draft)}
+  \scriptsize
+  \textbf{Event:}\quad \texttt{[EVT] FOLLOW day=d SRC (in out) DST (in out) [+NODES] \dots{} [/+NODES] [+EDGES] \dots{} [/+EDGES] [/EVT]}\\
+  \phantom{\textbf{Event:}}\quad \texttt{[EVT] UNFOLLOW day=d SRC (in out) DST (in out) [-NODES] \dots{} [/-NODES] [-EDGES] \dots{} [/-EDGES] [/EVT]}\par\smallskip
+  \begin{enumerate}\setlength{\itemsep}{0.12em}
+    \item Every sentence opens with \texttt{[EVT]} and closes with \texttt{[/EVT]}; a text is the creator's sentences in time order.
+    \item The first sentence is \texttt{SIGNUP day=0 A (0 0)}. Days count from the creator's sign-up; tie dates can be negative.
+    \item The second word is one of \texttt{FOLLOW}, \texttt{UNFOLLOW}, \texttt{STATUS}, \texttt{GRAPH}. Nothing else names the structure.
+    \item Word order is fixed: action, day, source with (followers followings), target with (followers followings). The creator's id is always written.
+    \item (followers followings) are counts on the whole platform just before the event. Changes among second-degree users reach the text only through these counts.
+    \item \texttt{FOLLOW}: \texttt{[+NODES]} lists who enters, with counts (at most one user; written even when empty); \texttt{[+EDGES]} lists the new tie and every older tie between the newcomer and the network, as (follower followed day-made).
+    \item \texttt{UNFOLLOW}: \texttt{[-NODES]} lists who leaves (at most one; written even when empty); \texttt{[-EDGES]} lists the cut tie and every tie of the leaver, as (follower followed).
+    \item \texttt{STATUS day=d [UPD] (user followers followings) \dots{} [/UPD]}: every 7 days, the first-degree users whose counts changed since last written, values at the start of day d.
+    \item \texttt{GRAPH day=d [NODES] (user followers followings) \dots{} [/NODES] [EDGES] (follower followed day-made) \dots{} [/EDGES]}: every 28 days, the whole network; users in order of entry, edges from the creator first.
+    \item After a quiet spell, one \texttt{GRAPH} (latest 28-day mark passed, if any) and one \texttt{STATUS} (latest 7-day mark, if later) are written before the next event.
+    \item A tie between two users not both in the network is never written; it is remembered and revealed by rule 6.
+    \item In tokens, users are \texttt{U0} (creator), \texttt{U1}, \dots{} by first appearance in that text; a returning user keeps its number; counts and day gaps are log$_2$ buckets. A text may start with a \texttt{GRAPH} sentence instead of \texttt{SIGNUP}.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Legend and how to read the case slides}
+  \begin{columns}[T]
+  \begin{column}{0.45\textwidth}
+  \centering
+  \begin{tikzpicture}[scale=0.9]
+    \node[me] at (0,3.0) {A}; \node[anchor=west,font=\scriptsize] at (0.5,3.0) {the creator (U0)};
+    \node[fc] at (0,2.3) {B}; \node[anchor=west,font=\scriptsize] at (0.5,2.3) {first degree; tiny label = its number in the text};
+    \node[oc] at (0,1.6) {X}; \node[anchor=west,font=\scriptsize] at (0.5,1.6) {outside, not in A's text};
+    \node[fc,newn] at (0,0.9) {}; \node[anchor=west,font=\scriptsize] at (0.5,0.9) {user who just entered};
+    \node[gonen] at (0,0.2) {}; \node[anchor=west,font=\scriptsize] at (0.5,0.2) {user who just left};
+    \draw[olde] (-0.3,-0.6) -- (0.4,-0.6); \node[anchor=west,font=\scriptsize] at (0.5,-0.6) {follow already in the text};
+    \draw[newe] (-0.3,-1.2) -- (0.4,-1.2); \node[anchor=west,font=\scriptsize] at (0.5,-1.2) {follow added or revealed};
+    \draw[reme] (-0.3,-1.8) -- (0.4,-1.8); \node[anchor=west,font=\scriptsize] at (0.5,-1.8) {follow removed};
+    \draw[hide] (-0.3,-2.4) -- (0.4,-2.4); \node[anchor=west,font=\scriptsize] at (0.5,-2.4) {follow A's text does not contain};
+  \end{tikzpicture}
+  \end{column}
+  \begin{column}{0.53\textwidth}
+  \small
+  \begin{itemize}\setlength{\itemsep}{0.35em}
+    \item Arrows point from follower to followed; two curved arrows = mutual.
+    \item \textbf{Correct answer:} the sentence written for the event (with letters, then as tokens with per-text numbers).
+    \item \textbf{Oracle sees} only the text before it, including any \texttt{STATUS} or \texttt{GRAPH} line written since the last event.
+    \item \textbf{Oracle must produce:} when; the action; who and whom among the users who can (true one underlined); the graph changes.
+    \item A newcomer is \texttt{NEW} + its (followers, followings), never a name; it then gets the next free number.
+    \item R = the candidate already follows the actor; K = users in the network tied to both.
+    \item The labels F1--F5, U1--U3 in the corner only name the situation for us; they are not in the language.
+  \end{itemize}
+  \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{The toy platform used on every case slide}
+  \small
+  Creator A signs up on day 0. Before each case event (day 14) the log holds:\par\medskip
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    day & follow \\ \midrule
+    1--2 & B follows A; A follows B (mutual) \\
+    3, 4 & A follows C; C follows B \\
+    5, 6, 7 & G follows A; A follows H; J follows A \\
+    8 & D follows E \quad (both outside: not written) \\
+    9 & E follows C \quad (outside $\to$ first degree: not written, remembered) \\
+    10 & X follows B \quad (outside $\to$ first degree: not written, remembered) \\ \bottomrule
+  \end{tabular}\par\medskip
+  So A's network on day 14: B, C, G, H, J; ties C$\to$B. Text numbers: A=U0, B=U1, C=U2, G=U3, H=U4, J=U5.
+  Each case slide adds one event on day 14. All sentences and choice sets are computed by the encoder and oracle code.
+\end{frame}
+
+\begin{frame}{A follows a first-degree user\hfill{\normalsize\mdseries (F1)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{A follows G}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[newe] (n1) to[bend left=22] (n6);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to[bend left=22] (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} reciprocity (G already follows A, R = 1).
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} FOLLOW day=14 A (3 3) G (0 1) {[}+NODES{]} {[}/+NODES{]} {[}+EDGES{]} (A G 14) {[}/+EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} FOLLOW D0 U0 C2 C2 U3 C0 C1 {[}+NODES{]} {[}/+NODES{]} {[}+EDGES{]} U0 U3 A0 {[}/+EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} \textbf{\underline{FOLLOW}}, UNFOLLOW\item \textbf{Who:} 1 of 7: \textbf{\underline{A\,{\tiny(U0)}}}, B\,{\tiny(U1)}, C\,{\tiny(U2)}, G\,{\tiny(U3)}, H\,{\tiny(U4)}, J\,{\tiny(U5)}, \texttt{NEW}\item \textbf{Whom:} 1 of 3: \textbf{\underline{G\,{\tiny(U3)}{\tiny[R1 K0]}}}, J\,{\tiny(U5)}{\tiny[R1 K0]}, \texttt{NEW}\item \textbf{Graph changes:} +edges A$\to$G (day 14)\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A follows an outside user: closure after the fact\hfill{\normalsize\mdseries (F2)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{A follows E}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[oc] (n5) at (3.69,-0.19) {E};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[hide] (n5) to (n3);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc,newn] (n5) at (2.00,-0.10) {E};
+\node[font=\tiny,text=newc] at (2.00,-0.65) {U6};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[newe] (n1) to (n5);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[newe] (n5) to (n3);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} closure: E already follows C, which A follows (K = 1). E's tie E$\to$C (day 9) is revealed with its date; D$\to$E stays outside.
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} FOLLOW day=14 A (3 3) E (1 1) {[}+NODES{]} (E 1 1) {[}/+NODES{]} {[}+EDGES{]} (A E 14) (E C 9) {[}/+EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} FOLLOW D0 U0 C2 C2 U6 C1 C1 {[}+NODES{]} U6 C1 C1 {[}/+NODES{]} {[}+EDGES{]} U0 U6 A0 U6 U2 A3 {[}/+EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} \textbf{\underline{FOLLOW}}, UNFOLLOW\item \textbf{Who:} 1 of 7: \textbf{\underline{A\,{\tiny(U0)}}}, B\,{\tiny(U1)}, C\,{\tiny(U2)}, G\,{\tiny(U3)}, H\,{\tiny(U4)}, J\,{\tiny(U5)}, \texttt{NEW}\item \textbf{Whom:} 1 of 3: G\,{\tiny(U3)}{\tiny[R1 K0]}, J\,{\tiny(U5)}{\tiny[R1 K0]}, \textbf{\underline{\texttt{NEW}}}\item \textbf{Graph changes:} +node E as U6 with (1 1); +edges A$\to$E (day 14), E$\to$C (day 9)\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A first-degree user follows A\hfill{\normalsize\mdseries (F3)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{C follows A}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to[bend left=22] (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[newe] (n3) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} reciprocity (A already follows C) and closure through B (K = 1).
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} FOLLOW day=14 C (2 1) A (3 3) {[}+NODES{]} {[}/+NODES{]} {[}+EDGES{]} (C A 14) {[}/+EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} FOLLOW D0 U2 C2 C1 U0 C2 C2 {[}+NODES{]} {[}/+NODES{]} {[}+EDGES{]} U2 U0 A0 {[}/+EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} \textbf{\underline{FOLLOW}}, UNFOLLOW\item \textbf{Who:} 1 of 7: A\,{\tiny(U0)}, B\,{\tiny(U1)}, \textbf{\underline{C\,{\tiny(U2)}}}, G\,{\tiny(U3)}, H\,{\tiny(U4)}, J\,{\tiny(U5)}, \texttt{NEW}\item \textbf{Whom:} 1 of 4: \textbf{\underline{A\,{\tiny(U0)}{\tiny[R1 K1]}}}, G\,{\tiny(U3)}{\tiny[R0 K1]}, H\,{\tiny(U4)}{\tiny[R0 K1]}, J\,{\tiny(U5)}{\tiny[R0 K1]}\item \textbf{Graph changes:} +edges C$\to$A (day 14)\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{An outside user follows A\hfill{\normalsize\mdseries (F4)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{X follows A}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\node[oc] (n9) at (-1.74,3.27) {X};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\draw[hide] (n9) to (n2);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\node[fc,newn] (n9) at (-0.94,1.77) {X};
+\node[font=\tiny,text=newc] at (-0.94,2.32) {U6};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\draw[newe] (n9) to (n1);
+\draw[newe] (n9) to (n2);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} closure: X already follows B; X$\to$B (day 10) is revealed.
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} FOLLOW day=14 X (0 1) A (3 3) {[}+NODES{]} (X 0 1) {[}/+NODES{]} {[}+EDGES{]} (X A 14) (X B 10) {[}/+EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} FOLLOW D0 U6 C0 C1 U0 C2 C2 {[}+NODES{]} U6 C0 C1 {[}/+NODES{]} {[}+EDGES{]} U6 U0 A0 U6 U1 A3 {[}/+EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} \textbf{\underline{FOLLOW}}, UNFOLLOW\item \textbf{Who:} 1 of 7: A\,{\tiny(U0)}, B\,{\tiny(U1)}, C\,{\tiny(U2)}, G\,{\tiny(U3)}, H\,{\tiny(U4)}, J\,{\tiny(U5)}, \textbf{\underline{\texttt{NEW}}}\item \textbf{Whom:} only A\,{\tiny(U0)}\item \textbf{Graph changes:} +node X as U6 with (0 1); +edges X$\to$A (day 14), X$\to$B (day 10)\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Two first-degree users\hfill{\normalsize\mdseries (F5)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{B follows G}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[newe] (n2) to (n6);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} closure through A (both tied to A, K = 1).
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} FOLLOW day=14 B (3 1) G (0 1) {[}+NODES{]} {[}/+NODES{]} {[}+EDGES{]} (B G 14) {[}/+EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} FOLLOW D0 U1 C2 C1 U3 C0 C1 {[}+NODES{]} {[}/+NODES{]} {[}+EDGES{]} U1 U3 A0 {[}/+EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} \textbf{\underline{FOLLOW}}, UNFOLLOW\item \textbf{Who:} 1 of 7: A\,{\tiny(U0)}, \textbf{\underline{B\,{\tiny(U1)}}}, C\,{\tiny(U2)}, G\,{\tiny(U3)}, H\,{\tiny(U4)}, J\,{\tiny(U5)}, \texttt{NEW}\item \textbf{Whom:} 1 of 4: C\,{\tiny(U2)}{\tiny[R1 K1]}, \textbf{\underline{G\,{\tiny(U3)}{\tiny[R0 K1]}}}, H\,{\tiny(U4)}{\tiny[R0 K1]}, J\,{\tiny(U5)}{\tiny[R0 K1]}\item \textbf{Graph changes:} +edges B$\to$G (day 14)\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A unfollows a user who still follows A\hfill{\normalsize\mdseries (U1)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{A unfollows B}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[reme] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} reciprocity lost (B follows A, R = 1; C is tied to both, K = 1); B stays.
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} UNFOLLOW day=14 A (3 3) B (3 1) {[}-NODES{]} {[}/-NODES{]} {[}-EDGES{]} (A B) {[}/-EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} UNFOLLOW D0 U0 C2 C2 U1 C2 C1 {[}-NODES{]} {[}/-NODES{]} {[}-EDGES{]} U0 U1 {[}/-EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} FOLLOW, \textbf{\underline{UNFOLLOW}}\item \textbf{Who:} 1 of 5: \textbf{\underline{A\,{\tiny(U0)}}}, B\,{\tiny(U1)}, C\,{\tiny(U2)}, G\,{\tiny(U3)}, J\,{\tiny(U5)}\item \textbf{Whom:} 1 of 3: \textbf{\underline{B\,{\tiny(U1)}{\tiny[R1 K1]}}}, C\,{\tiny(U2)}{\tiny[R0 K1]}, H\,{\tiny(U4)}{\tiny[R0 K0]}\item \textbf{Graph changes:} $-$edges A$\to$B\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A unfollows a user who does not follow A\hfill{\normalsize\mdseries (U1)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{A unfollows H}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[gonen] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[reme] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} decay (no follow-back, no common contact); H leaves the network.
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} UNFOLLOW day=14 A (3 3) H (1 0) {[}-NODES{]} H {[}/-NODES{]} {[}-EDGES{]} (A H) {[}/-EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} UNFOLLOW D0 U0 C2 C2 U4 C1 C0 {[}-NODES{]} U4 {[}/-NODES{]} {[}-EDGES{]} U0 U4 {[}/-EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} FOLLOW, \textbf{\underline{UNFOLLOW}}\item \textbf{Who:} 1 of 5: \textbf{\underline{A\,{\tiny(U0)}}}, B\,{\tiny(U1)}, C\,{\tiny(U2)}, G\,{\tiny(U3)}, J\,{\tiny(U5)}\item \textbf{Whom:} 1 of 3: B\,{\tiny(U1)}{\tiny[R1 K1]}, C\,{\tiny(U2)}{\tiny[R0 K1]}, \textbf{\underline{H\,{\tiny(U4)}{\tiny[R0 K0]}}}\item \textbf{Graph changes:} $-$node H (U4); $-$edges A$\to$H\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A first-degree user unfollows A, A still follows them\hfill{\normalsize\mdseries (U2)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{B unfollows A}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[reme] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} reciprocity lost (A follows B, R = 1; K = 1 through C); B stays.
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} UNFOLLOW day=14 B (3 1) A (3 3) {[}-NODES{]} {[}/-NODES{]} {[}-EDGES{]} (B A) {[}/-EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} UNFOLLOW D0 U1 C2 C1 U0 C2 C2 {[}-NODES{]} {[}/-NODES{]} {[}-EDGES{]} U1 U0 {[}/-EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} FOLLOW, \textbf{\underline{UNFOLLOW}}\item \textbf{Who:} 1 of 5: A\,{\tiny(U0)}, \textbf{\underline{B\,{\tiny(U1)}}}, C\,{\tiny(U2)}, G\,{\tiny(U3)}, J\,{\tiny(U5)}\item \textbf{Whom:} only A\,{\tiny(U0)}\item \textbf{Graph changes:} $-$edges B$\to$A\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{A first-degree user unfollows A and leaves\hfill{\normalsize\mdseries (U2)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{G unfollows A}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[gonen] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[reme] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} decay (no follow-back, no common contact); G leaves the network with its edges.
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} UNFOLLOW day=14 G (0 1) A (3 3) {[}-NODES{]} G {[}/-NODES{]} {[}-EDGES{]} (G A) {[}/-EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} UNFOLLOW D0 U3 C0 C1 U0 C2 C2 {[}-NODES{]} U3 {[}/-NODES{]} {[}-EDGES{]} U3 U0 {[}/-EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} FOLLOW, \textbf{\underline{UNFOLLOW}}\item \textbf{Who:} 1 of 5: A\,{\tiny(U0)}, B\,{\tiny(U1)}, C\,{\tiny(U2)}, \textbf{\underline{G\,{\tiny(U3)}}}, J\,{\tiny(U5)}\item \textbf{Whom:} only A\,{\tiny(U0)}\item \textbf{Graph changes:} $-$node G (U3); $-$edges G$\to$A\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Between two first-degree users\hfill{\normalsize\mdseries (U3)}}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{C unfollows B}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[reme] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} triadic opening (both tied to A, K = 1).
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Correct answer} (the sentence written):\par{\ttfamily\tiny\raggedright {[}EVT{]} UNFOLLOW day=14 C (2 1) B (3 1) {[}-NODES{]} {[}/-NODES{]} {[}-EDGES{]} (C B) {[}/-EDGES{]} {[}/EVT{]}\par}{\ttfamily\tiny\raggedright\color{black!55} tokens: {[}EVT{]} UNFOLLOW D0 U2 C2 C1 U1 C2 C1 {[}-NODES{]} {[}/-NODES{]} {[}-EDGES{]} U2 U1 {[}/-EDGES{]} {[}/EVT{]}\par}\medskip\textbf{Oracle sees:} the text up to day 14 (last line: the STATUS of day 14), 9 sentences.\par\smallskip\textbf{Oracle must produce:}\par\scriptsize\begin{enumerate}\setlength{\itemsep}{0.1em}\item \textbf{When:} 7 days after the last follow or unfollow\item \textbf{Action:} FOLLOW, \textbf{\underline{UNFOLLOW}}\item \textbf{Who:} 1 of 5: A\,{\tiny(U0)}, B\,{\tiny(U1)}, \textbf{\underline{C\,{\tiny(U2)}}}, G\,{\tiny(U3)}, J\,{\tiny(U5)}\item \textbf{Whom:} only B\,{\tiny(U1)}\item \textbf{Graph changes:} $-$edges C$\to$B\end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Not written: an outside user follows a first-degree user}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \centering
+      \begin{tabular}{@{}c@{\hspace{0.05cm}}c@{\hspace{0.05cm}}c@{}}
+        {\footnotesize Before (day 14)} & & {\footnotesize After: \textbf{Y follows C}}\\[0.3ex]
+        \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\node[oc] (n10) at (-0.96,-3.57) {Y};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\end{tikzpicture} & \raisebox{2.0cm}{$\Rightarrow$} & \begin{tikzpicture}[scale=0.5]
+\draw[black!18,dashed] (0,0) circle (2.0);
+\draw[black!10] (0,0) circle (3.7);
+\node[font=\tiny,text=black!45,fill=white,inner sep=0.5pt] at (-2.0,0) {1st};
+\node[font=\tiny,text=black!40,fill=white,inner sep=0.5pt,rotate=90] at (-3.7,0) {outside};
+\node[me] (n1) at (0.00,0.00) {A};
+\node[font=\tiny,text=black!55] at (0.00,-0.55) {U0};
+\node[fc] (n2) at (0.00,2.00) {B};
+\node[font=\tiny,text=black!55] at (0.00,2.55) {U1};
+\node[fc] (n3) at (1.53,1.29) {C};
+\node[font=\tiny,text=black!55] at (1.53,1.84) {U2};
+\node[fc] (n6) at (-1.81,-0.85) {G};
+\node[font=\tiny,text=black!55] at (-1.81,-1.40) {U3};
+\node[fc] (n7) at (1.41,-1.41) {H};
+\node[font=\tiny,text=black!55] at (1.41,-1.96) {U4};
+\node[fc] (n8) at (-1.73,1.00) {J};
+\node[font=\tiny,text=black!55] at (-1.73,1.55) {U5};
+\node[oc] (n10) at (-0.96,-3.57) {Y};
+\draw[olde] (n1) to[bend left=22] (n2);
+\draw[olde] (n1) to (n3);
+\draw[olde] (n1) to (n7);
+\draw[olde] (n2) to[bend left=22] (n1);
+\draw[olde] (n3) to (n2);
+\draw[olde] (n6) to (n1);
+\draw[olde] (n8) to (n1);
+\draw[hide] (n10) to (n3);
+\end{tikzpicture}
+      \end{tabular}\par\smallskip
+      \raggedright\scriptsize \textbf{Formation:} the tie is remembered for when Y enters.
+    \end{column}
+    \begin{column}{0.39\textwidth}
+      \small \textbf{Sentence written:} none. One end (the follower) is outside A's network, so A's text says nothing; Y's follower count changes only for Y. The tie is \emph{remembered}: if Y enters later, it appears in that sentence's \texttt{[+EDGES]} with its true date. The only trace now is C's follower count in the next \texttt{STATUS} line.\par\medskip\textbf{Oracle:} nothing to predict for this event.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Status and graph lines on the toy platform (days 7--31)}
+  \small
+  Between events, first-degree users gain followers through ties A cannot see (Y and Z, outside, follow B on days 15--16; Y follows C on day 17). A follows G on day 23; C follows J on day 31.\par\medskip
+  \texttt{\tiny {[}EVT{]} FOLLOW day=7 J (0 0) A (2 3) {[}+NODES{]} (J 0 0) {[}/+NODES{]} {[}+EDGES{]} (J A 7) {[}/+EDGES{]} {[}/EVT{]}}\\[0.3em]
+\texttt{\tiny {[}EVT{]} STATUS day=21 {[}UPD{]} (B 5 1) (C 3 1) {[}/UPD{]} {[}/EVT{]}}\\[0.3em]
+\texttt{\tiny {[}EVT{]} FOLLOW day=23 A (3 3) G (0 1) {[}+NODES{]} {[}/+NODES{]} {[}+EDGES{]} (A G 23) {[}/+EDGES{]} {[}/EVT{]}}\\[0.3em]
+\texttt{\tiny {[}EVT{]} GRAPH day=28 {[}NODES{]} (A 3 4) (B 5 1) (C 3 1) (G 1 1) (H 1 0) (J 0 1) {[}/NODES{]} {[}EDGES{]} (A B 2) (A C 3) (A G 23) (A H 6) (B A 1) (C B 4) (G A 5) (J A 7) {[}/EDGES{]} {[}/EVT{]}}\\[0.3em]
+\texttt{\tiny {[}EVT{]} FOLLOW day=31 C (3 1) J (0 1) {[}+NODES{]} {[}/+NODES{]} {[}+EDGES{]} (C J 31) {[}/+EDGES{]} {[}/EVT{]}}\par\medskip
+  \begin{itemize}\setlength{\itemsep}{0.3em}
+    \item \texttt{STATUS} (every 7 days): only first-degree users whose (followers, followings) changed since last written, values at the start of that day. A quiet spell gives one line, not one per week.
+    \item \texttt{GRAPH} (every 28 days, here day 28): every node with its counts, in the order they entered, and every edge with its date: edges from A first, then among first-degree users.
+    \item Neither is predicted: both are context.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Why a periodic GRAPH sentence (Danny's ``key frame'')}
+  \small
+  \begin{itemize}\setlength{\itemsep}{0.5em}
+    \item \textbf{Parity check.} The model rebuilds the graph from the deltas; every 28 days it is shown the full graph and can test itself. In training, the loss is on prediction, not on rebuilding structure.
+    \item \textbf{Anchor.} Like a video stream that sends only changes and, from time to time, a whole frame: the model can rely on the latest \texttt{GRAPH} instead of the whole history.
+    \item \textbf{Start anywhere.} A text can begin at any \texttt{GRAPH} sentence (say day 224 after sign-up): the snapshot gives the exact network, and users are renumbered from U0 in the order they entered. Decoding from any snapshot gives exactly the true network (checked, below).
+    \item \textbf{Shorter texts.} Trade-off on the synthetic platform (300 creators, one year): with a GRAPH every 28 days a full year takes 581 tokens at the median (GRAPH lines are about half; 262 without them). But the text from the latest snapshot is short: the last month, from the day-336 GRAPH, is 132 tokens at the median and 1,170 at the 99th percentile. So: keep the full history and write GRAPH rarely, or cut the history at a snapshot.
+  \end{itemize}\medskip
+  {\scriptsize Token form of the day-28 line above: \texttt{\tiny {[}EVT{]} GRAPH D0 {[}NODES{]} U0 C2 C3 U1 C3 C1 U2 C2 C1 U3 C1 C1 U4 C1 C0 U5 C0 C1 {[}/NODES{]} {[}EDGES{]} U0 U1 A5 U0 U2 A5 U0 U3 A3 U0 U4 A5 U1 U0 A5 U2 U1 A5 U3 U0 A5 U5 U0 A5 {[}/EDGES{]} {[}/EVT{]}}}
+\end{frame}
+
+\begin{frame}{Next}
+  \small
+  \begin{enumerate}\setlength{\itemsep}{0.5em}
+    \item Optional flag per id (0 = already in the network, 1 = new): redundant with \texttt{[+NODES]}; test with and without.
+    \item Check context length on the real log: tokens per creator-year with the full history vs starting at the latest \texttt{GRAPH}; compare with current training limits.
+    \item Recompute the data requirements on the real log (cases now F1--F5, U1--U3; unfollows pooled).
+    \item Content actions next (uploads, playlist adds, reposts), not the second degree.
+    \item Evaluation: predicted text $\to$ graph; graph-similarity measures; how much a right event on the wrong day costs.
+    \item Appendix: the grammar for any depth; first degree as a computational choice.
+  \end{enumerate}
+\end{frame}
+\end{document}

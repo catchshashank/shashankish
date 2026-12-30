@@ -1,0 +1,37 @@
+# Machine-readable grid (see docs/GRID.md). Defaults first.
+data:
+  D1_boundary: [first_degree, first_plus_second, first_plus_active_second]
+  D2_surface: [canonical, english_template]
+  D3_numbers: [plain, log2_bucket, digit_separated]
+  D4_windows: [per_text, per_token]
+  D5_status_every_days: [7, 1, 30, never]
+  D6_graph_every_days: [28, 91, never]
+  D7_prompt_start: [full_truncated, latest_graph]
+  D8_horizon_days: [365, 730]
+  D9_split: [by_platform, by_creator, by_time]
+  D10_creators: [2400, 10000, 40000]
+model:
+  M1_family: [scratch, pretrained]
+  M2_base: [Qwen/Qwen2.5-0.5B, Qwen/Qwen2.5-1.5B, HuggingFaceTB/SmolLM2-360M, meta-llama/Llama-3.2-1B]
+  M3_adaptation: [lora_r16, qlora_r16, full]
+  M4_scratch_params: [10M, 1M, 30M]
+  M5_positions: [learned, rotary]
+  M6_context: [1024, 2048, 4096]
+training:
+  T1_loss_on: [all_tokens, event_lines_only]
+  T2_grammar: [G0_none, G1_handbook_prefix, G2_constrained_decoding]
+  T3_feedback: [none, score_weighted]
+  T4_minutes: [40]
+  T5_seeds: [1, 3]
+evaluation:
+  E1_next_event: [parsed, valid, action, who, whom, pair, new_ok, changes, exact, day_err]
+  E2_ranking: [mrr, hits_at_k]
+  E3_baselines: [creator_follows_newcomer, pattern_frequency, random_allowed, edgebank, conditional_logit, tgn, jodie]
+  E4_rollout: [degree_mmd, reciprocity, triangles, unfollow_rate, interevent_times]
+  E5_tolerance_days: [0, 1, 3, 7]
+  E6_uncertainty: [bootstrap_creators]
+pilot:
+  P0: {cell: baselines}
+  P1: {M1: pretrained, M2: Qwen/Qwen2.5-0.5B, M3: lora_r16, T4: 40, flavor: a10g-large}
+  P2: {M1: scratch, M4: 10M, T4: 40, flavor: a10g-large}
+  P3: {M1: pretrained, M2: Qwen/Qwen2.5-0.5B, M3: full, T4: 40, flavor: a10g-large}
