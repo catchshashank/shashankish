@@ -9,8 +9,24 @@ set -eu
 CODE=${CODE:-$(cd "$(dirname "$0")/.." && pwd)}
 WORK=${WORK:-/tmp/work}
 mkdir -p "$WORK" && cp -r "$CODE"/. "$WORK"/ && cd "$WORK"
+# no-op on the GitHub copy; brings an older code mirror's language.py up to the graph_every <= 0 rule
+sed -i 's|^    g = (d // ge) \* ge$|    g = (d // ge) * ge if ge and ge > 0 else 0|' src/shashankish/language.py
+grep -q "if ge and ge > 0" src/shashankish/language.py
 pip install -q "transformers>=4.45,<5" "peft>=0.13,<0.18" "accelerate<1.11" pandas numpy huggingface_hub pytest
 python -m pytest -q tests
+upload() {
+  [ -n "${OUT_REPO:-}" ] || return 0
+  python - <<PY
+import os
+from huggingface_hub import HfApi
+api = HfApi(token=os.environ["HF_TOKEN"])
+api.create_repo("$OUT_REPO", repo_type="model", private=True, exist_ok=True)
+api.upload_folder(folder_path="runs", repo_id="$OUT_REPO", repo_type="model", path_in_repo="round2/$CELL",
+                  commit_message="round 2 cell $CELL", ignore_patterns=["llama.cpp/*"])
+print("uploaded to", "$OUT_REPO")
+PY
+}
+trap 'mkdir -p runs; upload' EXIT     # upload whatever exists, even if a step fails
 MIN=${MINUTES:-40}
 case "$CELL" in
   E1)
@@ -36,14 +52,3 @@ case "$CELL" in
     python scripts/export_ollama.py --model runs/R2L/model --out runs/R2L/ollama --quant q8_0 || echo "GGUF export failed"
     ;;
 esac
-if [ -n "${OUT_REPO:-}" ]; then
-  python - <<PY
-import os
-from huggingface_hub import HfApi
-api = HfApi(token=os.environ["HF_TOKEN"])
-api.create_repo("$OUT_REPO", repo_type="model", private=True, exist_ok=True)
-api.upload_folder(folder_path="runs", repo_id="$OUT_REPO", repo_type="model", path_in_repo="round2/$CELL",
-                  commit_message="round 2 cell $CELL", ignore_patterns=["llama.cpp/*"])
-print("uploaded to", "$OUT_REPO")
-PY
-fi
