@@ -161,6 +161,7 @@ def main():
     ap.add_argument("--budget", type=int, default=768, help="prompt tokens (whole sentences)")
     ap.add_argument("--max-prompts", type=int, default=0)
     ap.add_argument("--pair-facts", action="store_true", help="round 3: model reads and writes [PAIR] facts")
+    ap.add_argument("--fact-correction", action="store_true", help="with --pair-facts: score minus log share of moves with the same facts")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tr, te = load(os.path.join(a.data, "train.jsonl")), load(os.path.join(a.data, "test.jsonl"))
@@ -188,6 +189,8 @@ def main():
     for j, (c, pl, tl, pick, texts, n) in enumerate(built):
         if a.pair_facts:
             s = M.score(RK.annotate(pl), RK.candidates_with_facts(pl, pick, C.parse(tl)["day"]))
+            if a.fact_correction:
+                s = [x - q for x, q in zip(s, RK.fact_log_share(pl, pick))]
         else:
             s = M.score(pl, texts)
         r = RK.rank_of_true(s, rng); ranks.append(r)

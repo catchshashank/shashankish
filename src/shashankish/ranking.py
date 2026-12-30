@@ -155,6 +155,27 @@ def candidates_with_facts(prompt_lines, pick, day):
             for a, s, d in pick]
 
 
+def fact_log_share(prompt_lines, pick):
+    """log q(facts) for each picked move: the share of all allowed moves of the same type
+    (action, roles) whose pair facts are the same. Used to turn log P(move, facts) into a
+    Bayes-corrected score, log P(move, facts) - log q(facts)."""
+    nodes, edges, seen = C.state_from_lines(prompt_lines)
+    adj = {}
+    for a, b in edges:
+        adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)
+    mv, _, _ = moves(prompt_lines)
+    key = lambda a, s, d: ((a, role(s, seen), role(d, seen)), pair_text(adj, edges, s, d))
+    n_type, n_fact = {}, {}
+    for m in mv:
+        t, f = key(*m)
+        n_type[t] = n_type.get(t, 0) + 1; n_fact[(t, f)] = n_fact.get((t, f), 0) + 1
+    out = []
+    for m in pick:
+        t, f = key(*m)
+        out.append(math.log(n_fact.get((t, f), 1) / n_type.get(t, 1)))
+    return out
+
+
 def metrics(ranks):
     r = np.asarray(ranks, float)
     return {"hits@1": float(np.mean(r <= 1)), "hits@5": float(np.mean(r <= 5)), "MRR": float(np.mean(1 / r)),
