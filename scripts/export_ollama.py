@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 MODELFILE = '''FROM ./model.gguf
-TEMPLATE """{{{{ .Prompt }}}}"""
+TEMPLATE """{{ .Prompt }}"""
 PARAMETER temperature 0
 PARAMETER num_ctx 4096
 PARAMETER num_predict 256

@@ -34,9 +34,9 @@ def encode_texts(tok, texts):
     out = []
     for r in texts:
         ids, starts = [], []
-        for ln in r["lines"]:
+        for t in tok([ln + "\n" for ln in r["lines"]], add_special_tokens=False)["input_ids"]:
             starts.append(len(ids))
-            ids += tok(ln + "\n", add_special_tokens=False)["input_ids"]
+            ids += t
         out.append((np.array(ids, dtype=np.int64), np.array(starts)))
     return out
 
@@ -84,7 +84,7 @@ def main():
     ap.add_argument("--lora-r", type=int, default=16, help="0 = full fine-tune")
     ap.add_argument("--lr", type=float, default=None)
     ap.add_argument("--seq-len", type=int, default=1024)
-    ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--minutes", type=float, default=40)
     ap.add_argument("--prompt-budget", type=int, default=1536)
     ap.add_argument("--max-new", type=int, default=192)
@@ -98,7 +98,7 @@ def main():
     tok = AutoTokenizer.from_pretrained(a.model)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
-    model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=torch.bfloat16 if dev == "cuda" else torch.float32).to(dev)
+    model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=torch.float32).to(dev)   # fp32 master weights, bf16 autocast
     model.gradient_checkpointing_enable()
     if a.lora_r > 0:
         from peft import LoraConfig, get_peft_model
@@ -118,7 +118,8 @@ def main():
     def loss_of(x, m):
         x, m = x.to(dev), m.to(dev)
         lab = x.masked_fill(m == 0, -100)
-        return model(input_ids=x, attention_mask=m, labels=lab).loss
+        with torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
+            return model(input_ids=x, attention_mask=m, labels=lab).loss
 
     while time.time() - t0 < secs:
         frac = (time.time() - t0) / secs
@@ -139,6 +140,9 @@ def main():
     model.eval()
     if a.lora_r > 0:
         model = model.merge_and_unload()
+    model.gradient_checkpointing_disable(); model.config.use_cache = True
+    if dev == "cuda":
+        model = model.to(torch.bfloat16)
     model.save_pretrained(os.path.join(a.out, "model")); tok.save_pretrained(os.path.join(a.out, "model"))
     prompts = E.make_prompts(te)
     if a.max_prompts:
