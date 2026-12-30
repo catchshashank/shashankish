@@ -148,7 +148,10 @@ def baseline_scores(name, prompt_lines, pick, freq):
         # P(move) = P(type) * exp(score) / sum of exp(score) over the allowed moves of that type,
         # score = 3R + log(1+K) for follows (R: the target already follows the source;
         # K: users tied to both), its negative for unfollows
-        nb = lambda x: {b for a, b in edges if a == x} | {a for a, b in edges if b == x}
+        adj = {}
+        for a, b in edges:
+            adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)
+        nb = lambda x: adj.get(x, set())
 
         def sc(a, s, d):
             v = 3 * ((d, s) in edges) + math.log1p(len((nb(s) & nb(d)) - {s, d}))
@@ -157,6 +160,8 @@ def baseline_scores(name, prompt_lines, pick, freq):
         for a, s, d in mv:
             k = (a, role(s, seen), role(d, seen))
             norm.setdefault(k, []).append(sc(a, s, d))
-        lse = {k: max(v) + math.log(sum(math.exp(x - max(v)) for x in v)) for k, v in norm.items()}
+        lse = {}
+        for k, v in norm.items():
+            m = max(v); lse[k] = m + math.log(sum(math.exp(x - m) for x in v))
         return [math.log(freq.get(k, 1e-6)) + sc(a, s, d) - lse[k] for (a, s, d), k in zip(pick, typ)]
     raise ValueError(name)
