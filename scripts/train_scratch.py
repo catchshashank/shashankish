@@ -82,6 +82,7 @@ def main():
     ap.add_argument("--max-new", type=int, default=200)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-prompts", type=int, default=0, help="0 = all (smoke tests use a few)")
+    ap.add_argument("--no-eval", action="store_true", help="train and save only (round 2 scores with rank_eval.py)")
     a = ap.parse_args()
     torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -110,6 +111,7 @@ def main():
     vrng = np.random.default_rng(1); vb = [batch(enc_va, vrng) for _ in range(4)]
     lossf = lambda lo, y: F.cross_entropy(lo.reshape(-1, lo.shape[-1]), y.reshape(-1), ignore_index=0)
     secs = a.minutes * 60; t0 = time.time(); step = 0; hist = []
+    best, best_state = float("inf"), None          # grid T6: keep the best-validation weights
     while time.time() - t0 < secs:
         frac = (time.time() - t0) / secs
         for g in opt.param_groups:
@@ -123,9 +125,16 @@ def main():
             with torch.no_grad(), torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
                 vl = float(np.mean([lossf(model(p), q).item() for p, q in vb]))
             hist.append((step, round(time.time() - t0), loss.item(), vl)); print(hist[-1], flush=True)
+            if vl < best:
+                best = vl; best_state = {k: v.detach().to("cpu", copy=True) for k, v in model.state_dict().items()}
         step += 1
     pd.DataFrame(hist, columns=["step", "seconds", "train_loss", "val_loss"]).to_csv(os.path.join(a.out, "training_curve.csv"), index=False)
+    if best_state is not None:
+        model.load_state_dict(best_state); print("restored best validation loss", round(best, 4), flush=True)
     torch.save({"model": model.state_dict(), "itos": vocab.itos, "args": vars(a)}, os.path.join(a.out, "model.pt"))
+    json.dump(vars(a) | {"steps": step, "best_val_loss": best}, open(os.path.join(a.out, "run_config.json"), "w"), indent=1)
+    if a.no_eval:
+        return
     prompts = E.make_prompts(te)
     if a.max_prompts:
         prompts = prompts[:a.max_prompts]

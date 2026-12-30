@@ -86,7 +86,7 @@ def _marks(lm, lg, d, se, ge):
     b7 = (d // se) * se
     if b7 <= lm:
         return None, None, lm, lg
-    g = (d // ge) * ge
+    g = (d // ge) * ge if ge and ge > 0 else 0          # graph_every <= 0: no GRAPH lines
     gmark = g if (g > lg and g > 0) else None
     smark = b7 if (gmark is None or b7 > gmark) else None
     return gmark, smark, b7, (gmark if gmark is not None else lg)

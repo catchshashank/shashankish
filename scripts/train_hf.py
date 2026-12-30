@@ -90,6 +90,7 @@ def main():
     ap.add_argument("--max-new", type=int, default=192)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-prompts", type=int, default=0, help="0 = all (smoke tests use a few)")
+    ap.add_argument("--no-eval", action="store_true", help="train and save only (round 2 scores with rank_eval.py)")
     a = ap.parse_args()
     from transformers import AutoModelForCausalLM, AutoTokenizer
     torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed); random.seed(a.seed)
@@ -114,6 +115,7 @@ def main():
     vb = [batch(enc_va, a.batch, a.seq_len, np.random.default_rng(1), tok.pad_token_id) for _ in range(4)]
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0)
     secs = a.minutes * 60; t0 = time.time(); step = 0; hist = []
+    best, best_state = float("inf"), None          # grid T6: keep the best-validation weights
 
     def loss_of(x, m):
         x, m = x.to(dev), m.to(dev)
@@ -135,8 +137,17 @@ def main():
                 vl = float(np.mean([loss_of(*b).item() for b in vb]))
             hist.append((step, round(time.time() - t0), loss.item(), vl))
             print(hist[-1], flush=True)
+            if vl < best:
+                best = vl
+                best_state = {n: p.detach().to("cpu", copy=True) for n, p in model.named_parameters() if p.requires_grad}
         step += 1
     pd.DataFrame(hist, columns=["step", "seconds", "train_loss", "val_loss"]).to_csv(os.path.join(a.out, "training_curve.csv"), index=False)
+    if best_state is not None:
+        with torch.no_grad():
+            for n, p in model.named_parameters():
+                if n in best_state:
+                    p.copy_(best_state[n].to(p.device))
+        print("restored best validation loss", round(best, 4), flush=True)
     model.eval()
     if a.lora_r > 0:
         model = model.merge_and_unload()
@@ -144,6 +155,9 @@ def main():
     if dev == "cuda":
         model = model.to(torch.bfloat16)
     model.save_pretrained(os.path.join(a.out, "model")); tok.save_pretrained(os.path.join(a.out, "model"))
+    json.dump(vars(a) | {"steps": step, "best_val_loss": best}, open(os.path.join(a.out, "run_config.json"), "w"), indent=1)
+    if a.no_eval:
+        return
     prompts = E.make_prompts(te)
     if a.max_prompts:
         prompts = prompts[:a.max_prompts]

@@ -1,0 +1,49 @@
+#!/bin/sh
+# Round 2 on a Hugging Face Jobs GPU.
+#   CELL=E1   re-score the pilot models (texts with GRAPH lines, as they were trained) with the
+#             ranking evaluation and fixed generation; needs the pilot repo mounted at /pilot
+#   CELL=R2S  from-scratch 13M, texts without GRAPH lines, best checkpoint, round-2 evaluation
+#   CELL=R2L  Qwen2.5-0.5B LoRA r=16, texts without GRAPH lines, best checkpoint, round-2 evaluation + GGUF
+# Baselines are scored on the same questions in every cell.
+set -eu
+CODE=${CODE:-$(cd "$(dirname "$0")/.." && pwd)}
+WORK=${WORK:-/tmp/work}
+mkdir -p "$WORK" && cp -r "$CODE"/. "$WORK"/ && cd "$WORK"
+pip install -q "transformers>=4.45,<5" "peft>=0.13,<0.18" "accelerate<1.11" pandas numpy huggingface_hub pytest
+python -m pytest -q tests
+MIN=${MINUTES:-40}
+case "$CELL" in
+  E1)
+    python scripts/make_data.py --out data --platforms 10 --graph-every 28
+    python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
+    python scripts/rank_eval.py --kind hf --model /pilot/runs/P1/P1-lora/model --name "pilot Qwen2.5-0.5B LoRA" --data data --out runs/P1-lora
+    python scripts/rank_eval.py --kind hf --model /pilot/runs/P3/P3-full/model --name "pilot Qwen2.5-0.5B full" --data data --out runs/P3-full
+    python scripts/rank_eval.py --kind scratch --model /pilot/runs/P2/P2-scratch/model.pt --name "pilot scratch 13M" --data data --out runs/P2-scratch
+    ;;
+  R2S)
+    python scripts/make_data.py --out data --platforms 10 --graph-every 0
+    python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
+    python scripts/train_scratch.py --data data --out runs/R2S --minutes "$MIN" --no-eval
+    python scripts/rank_eval.py --kind scratch --model runs/R2S/model.pt --name "scratch 13M, no GRAPH, best ckpt" --data data --out runs/R2S
+    ;;
+  R2L)
+    python scripts/make_data.py --out data --platforms 10 --graph-every 0
+    python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
+    python scripts/train_hf.py --model Qwen/Qwen2.5-0.5B --lora-r 16 --minutes "$MIN" --data data --out runs/R2L --no-eval
+    python scripts/rank_eval.py --kind hf --model runs/R2L/model --name "Qwen2.5-0.5B LoRA, no GRAPH, best ckpt" --data data --out runs/R2L
+    command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git >/dev/null)
+    pip install -q gguf sentencepiece protobuf
+    python scripts/export_ollama.py --model runs/R2L/model --out runs/R2L/ollama --quant q8_0 || echo "GGUF export failed"
+    ;;
+esac
+if [ -n "${OUT_REPO:-}" ]; then
+  python - <<PY
+import os
+from huggingface_hub import HfApi
+api = HfApi(token=os.environ["HF_TOKEN"])
+api.create_repo("$OUT_REPO", repo_type="model", private=True, exist_ok=True)
+api.upload_folder(folder_path="runs", repo_id="$OUT_REPO", repo_type="model", path_in_repo="round2/$CELL",
+                  commit_message="round 2 cell $CELL", ignore_patterns=["llama.cpp/*"])
+print("uploaded to", "$OUT_REPO")
+PY
+fi
