@@ -62,6 +62,7 @@ where an LLM reasons over event histories to rank candidate next events.
 | T3 | Feedback | none; score-weighted fine-tuning / RL on the E1 score | **none** | Danny: try without feedback first; reward from the evaluation score later. |
 | T4 | Budget | minutes of GPU per run | **40 min** (pilot) | Kept within the $25 pilot. |
 | T5 | Seeds | 1, 3 | **1** (pilot), **3** for reported results | |
+| T6 | Checkpoint | last; best validation loss | **best validation** (from round 2) | The pilot's from-scratch and full fine-tune runs passed their best validation loss early (see `docs/pilot`). |
 
 ## E. Evaluation
 
@@ -80,11 +81,12 @@ where an LLM reasons over event histories to rank candidate next events.
 |---|---|---|---|
 | I1 | Decoding | greedy; sampling (k samples, for E4 and calibration) | **greedy** for E1 |
 | I2 | Serving | Hugging Face `transformers`; **Ollama** (GGUF, text-completion template, stop at `[/EVT]`) | both. Ollama only serves models; training happens on rented GPUs. |
+| I4 | Generation budget | 192 new tokens; 512; stop at first event line | **512 / stop at event** (from round 2) | In the pilot, 23–26% of pretrained-model outputs had no complete event within 192 tokens. |
 | I3 | Compute | Hugging Face Jobs: `a10g-small` $1.00/h, `a10g-large` $1.50/h, `a100-large` $2.50/h (billed per minute) | **a10g-large** (pilot) |
 
 ---
 
-## Pilot (first paid round, ≤ $25)
+## Pilot (first paid round, ≤ $25) — done 30 Dec 2026, about $7; results in `docs/pilot/README.md`
 
 | Cell | Model | Key values | GPU, time | Est. cost |
 |---|---|---|---|---|

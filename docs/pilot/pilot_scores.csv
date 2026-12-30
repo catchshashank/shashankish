@@ -1,0 +1,7 @@
+model,parsed,valid,action,who,whom,pair,new_ok,changes,exact,median_day_error,prompts
+baseline: creator follows a newcomer,1.0,1.0,0.834,0.527,0.497,0.497,0.546,1.0,0.0,11.0,579
+baseline: pattern frequency + random pair,1.0,1.0,0.725,0.269,0.264,0.25,0.601,1.0,0.0,11.0,579
+baseline: random allowed move,1.0,1.0,0.741,0.164,0.161,0.143,0.62,1.0,0.0,11.0,579
+scratch 13M 40 min,0.945,0.9,0.781,0.492,0.453,0.451,0.579,0.877,0.0,3.0,579
+Qwen2.5-0.5B LoRA r=16 40 min,0.736,0.649,0.627,0.416,0.397,0.394,0.528,0.644,0.0,3.0,579
+Qwen2.5-0.5B full 40 min,0.769,0.701,0.613,0.402,0.371,0.368,0.504,0.698,0.0,2.0,579
