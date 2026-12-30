@@ -54,6 +54,8 @@ class HFModel:
             if n + len(ids) > self.budget:
                 break
             keep = ids + keep; n += len(ids)
+        if not keep:                                       # last sentence alone is longer than the budget: keep its tail
+            keep = self.tok(lines[-1] + "\n", add_special_tokens=False)["input_ids"][-self.budget:]
         return keep
 
     def score(self, lines, texts):
