@@ -27,14 +27,18 @@ print("uploaded to", "$OUT_REPO")
 PY
 }
 trap 'mkdir -p runs; upload' EXIT     # upload whatever exists, even if a step fails
+trap 'exit 143' TERM INT              # a cancel or timeout still runs the upload
 MIN=${MINUTES:-40}
 case "$CELL" in
-  E1)
+  E1|E1L|E1F|E1S)   # E1 = all three pilot models in one job; E1L, E1F, E1S = one each
     python scripts/make_data.py --out data --platforms 10 --graph-every 28
     python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
-    python scripts/rank_eval.py --kind hf --model /pilot/runs/P1/P1-lora/model --name "pilot Qwen2.5-0.5B LoRA" --data data --out runs/P1-lora
-    python scripts/rank_eval.py --kind hf --model /pilot/runs/P3/P3-full/model --name "pilot Qwen2.5-0.5B full" --data data --out runs/P3-full
-    python scripts/rank_eval.py --kind scratch --model /pilot/runs/P2/P2-scratch/model.pt --name "pilot scratch 13M" --data data --out runs/P2-scratch
+    case "$CELL" in E1|E1L)
+      python scripts/rank_eval.py --kind hf --model /pilot/runs/P1/P1-lora/model --name "pilot Qwen2.5-0.5B LoRA" --data data --out runs/P1-lora;; esac
+    case "$CELL" in E1|E1F)
+      python scripts/rank_eval.py --kind hf --model /pilot/runs/P3/P3-full/model --name "pilot Qwen2.5-0.5B full" --data data --out runs/P3-full;; esac
+    case "$CELL" in E1|E1S)
+      python scripts/rank_eval.py --kind scratch --model /pilot/runs/P2/P2-scratch/model.pt --name "pilot scratch 13M" --data data --out runs/P2-scratch;; esac
     ;;
   R2S)
     python scripts/make_data.py --out data --platforms 10 --graph-every 0
