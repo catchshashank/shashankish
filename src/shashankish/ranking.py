@@ -98,7 +98,7 @@ def candidates(prompt_lines, true_line, k=50, rng=None):
 
 # ---------------------------------------------------------------------------
 # round 3: pair facts written into every FOLLOW/UNFOLLOW line (grid D11)
-#   [EVT] FOLLOW day=d S (i o) D (i o) [PAIR] back yes common 3 [/PAIR] [+NODES] ...
+#   [EVT] FOLLOW day=d S (i o) D (i o) [PAIR] BACK YES COMMON 3 [/PAIR] [+NODES] ...
 # back: D already follows S; common: users tied to both S and D (either direction).
 # Both come from the network just before the event, so they hold no future information.
 # ---------------------------------------------------------------------------
@@ -106,9 +106,9 @@ PAIR = re.compile(r" \[PAIR\] .*? \[/PAIR\]")
 
 
 def pair_text(adj, edges, s, d):
-    back = "yes" if (d, s) in edges else "no"
+    back = "YES" if (d, s) in edges else "NO"
     k = len((adj.get(s, set()) & adj.get(d, set())) - {s, d})
-    return f"[PAIR] back {back} common {k} [/PAIR]"
+    return f"[PAIR] BACK {back} COMMON {k} [/PAIR]"
 
 
 def annotate(lines):

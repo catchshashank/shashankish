@@ -34,7 +34,7 @@ case "$CELL" in
     python scripts/make_data.py --out data --platforms 10 --graph-every 28
     python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
     case "$CELL" in E1|E1L)
-      python scripts/rank_eval.py --kind hf --model /pilot/runs/P1/P1-lora/model --name "pilot Qwen2.5-0.5B LoRA" --data data --out runs/P1-lora;;   R3L|R3S)   # round 3: pair facts ([PAIR] back yes/no common k) in every FOLLOW/UNFOLLOW line, no GRAPH
+      python scripts/rank_eval.py --kind hf --model /pilot/runs/P1/P1-lora/model --name "pilot Qwen2.5-0.5B LoRA" --data data --out runs/P1-lora;;   R3L|R3S)   # round 3: pair facts ([PAIR] BACK YES/NO COMMON k) in every FOLLOW/UNFOLLOW line, no GRAPH
     python scripts/make_data.py --out data --platforms 10 --graph-every 0
     python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
     if [ "$CELL" = R3L ]; then
@@ -48,7 +48,7 @@ case "$CELL" in
     ;;
 esac
     case "$CELL" in E1|E1F)
-      python scripts/rank_eval.py --kind hf --model /pilot/runs/P3/P3-full/model --name "pilot Qwen2.5-0.5B full" --data data --out runs/P3-full;;   R3L|R3S)   # round 3: pair facts ([PAIR] back yes/no common k) in every FOLLOW/UNFOLLOW line, no GRAPH
+      python scripts/rank_eval.py --kind hf --model /pilot/runs/P3/P3-full/model --name "pilot Qwen2.5-0.5B full" --data data --out runs/P3-full;;   R3L|R3S)   # round 3: pair facts ([PAIR] BACK YES/NO COMMON k) in every FOLLOW/UNFOLLOW line, no GRAPH
     python scripts/make_data.py --out data --platforms 10 --graph-every 0
     python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
     if [ "$CELL" = R3L ]; then
@@ -62,7 +62,7 @@ esac
     ;;
 esac
     case "$CELL" in E1|E1S)
-      python scripts/rank_eval.py --kind scratch --model /pilot/runs/P2/P2-scratch/model.pt --name "pilot scratch 13M" --data data --out runs/P2-scratch;;   R3L|R3S)   # round 3: pair facts ([PAIR] back yes/no common k) in every FOLLOW/UNFOLLOW line, no GRAPH
+      python scripts/rank_eval.py --kind scratch --model /pilot/runs/P2/P2-scratch/model.pt --name "pilot scratch 13M" --data data --out runs/P2-scratch;;   R3L|R3S)   # round 3: pair facts ([PAIR] BACK YES/NO COMMON k) in every FOLLOW/UNFOLLOW line, no GRAPH
     python scripts/make_data.py --out data --platforms 10 --graph-every 0
     python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
     if [ "$CELL" = R3L ]; then
@@ -91,7 +91,7 @@ esac
     pip install -q gguf sentencepiece protobuf
     python scripts/export_ollama.py --model runs/R2L/model --out runs/R2L/ollama --quant q8_0 || echo "GGUF export failed"
     ;;
-  R3L|R3S)   # round 3: pair facts ([PAIR] back yes/no common k) in every FOLLOW/UNFOLLOW line, no GRAPH
+  R3L|R3S)   # round 3: pair facts ([PAIR] BACK YES/NO COMMON k) in every FOLLOW/UNFOLLOW line, no GRAPH
     python scripts/make_data.py --out data --platforms 10 --graph-every 0
     python scripts/rank_eval.py --kind baselines --data data --out runs/baselines
     if [ "$CELL" = R3L ]; then
