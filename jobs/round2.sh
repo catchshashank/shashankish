@@ -12,6 +12,7 @@ mkdir -p "$WORK" && cp -r "$CODE"/. "$WORK"/ && cd "$WORK"
 # no-op on the GitHub copy; brings an older code mirror's language.py up to the graph_every <= 0 rule
 sed -i 's|^    g = (d // ge) \* ge$|    g = (d // ge) * ge if ge and ge > 0 else 0|' src/shashankish/language.py
 grep -q "if ge and ge > 0" src/shashankish/language.py
+python jobs/r3_patch.py
 pip install -q "transformers>=4.45,<5" "peft>=0.13,<0.18" "accelerate<1.11" pandas numpy huggingface_hub pytest
 python -m pytest -q tests
 upload() {

@@ -127,13 +127,13 @@ def annotate(lines):
             i = ln.index(" [+NODES]") if p["kind"] == "FOLLOW" else ln.index(" [-NODES]")
             out.append(ln[:i] + " " + pair_text(adj, edges, p["src"], p["dst"]) + ln[i:])
             if p["kind"] == "FOLLOW":
-                new = {(a, b) for a, b, _ in p["edges"]}
-                edges |= new
+                for a, b, _ in p["edges"]:
+                    edges.add((a, b)); adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)
             else:
-                new = set(p["edges"]); edges -= new
-            for a, b in new:                        # rebuild the two ends' neighbour sets
-                for x in (a, b):
-                    adj[x] = {v for u, v in edges if u == x} | {u for u, v in edges if v == x}
+                for a, b in p["edges"]:
+                    edges.discard((a, b))
+                    if (b, a) not in edges:          # still tied the other way: stay neighbours
+                        adj.get(a, set()).discard(b); adj.get(b, set()).discard(a)
             continue
         out.append(ln)
     return out
