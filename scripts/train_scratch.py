@@ -83,11 +83,16 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-prompts", type=int, default=0, help="0 = all (smoke tests use a few)")
     ap.add_argument("--no-eval", action="store_true", help="train and save only (round 2 scores with rank_eval.py)")
+    ap.add_argument("--pair-facts", action="store_true", help="round 3: write [PAIR] facts into each FOLLOW/UNFOLLOW line")
     a = ap.parse_args()
     torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     os.makedirs(a.out, exist_ok=True)
     tr, va, te = (load(os.path.join(a.data, f"{k}.jsonl")) for k in ("train", "val", "test"))
+    if a.pair_facts:
+        from shashankish import ranking as RK
+        for r in tr + va:
+            r["lines"] = RK.annotate(r["lines"])
     vocab = M.Vocab([r["lines"] for r in tr])
     enc_tr = [np.array(vocab.encode_text(r["lines"]), dtype=np.int64) for r in tr]
     enc_va = [np.array(vocab.encode_text(r["lines"]), dtype=np.int64) for r in va]

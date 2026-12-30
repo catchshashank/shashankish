@@ -96,6 +96,65 @@ def candidates(prompt_lines, true_line, k=50, rng=None):
     return pick, texts, len(mv)
 
 
+# ---------------------------------------------------------------------------
+# round 3: pair facts written into every FOLLOW/UNFOLLOW line (grid D11)
+#   [EVT] FOLLOW day=d S (i o) D (i o) [PAIR] back yes common 3 [/PAIR] [+NODES] ...
+# back: D already follows S; common: users tied to both S and D (either direction).
+# Both come from the network just before the event, so they hold no future information.
+# ---------------------------------------------------------------------------
+PAIR = re.compile(r" \[PAIR\] .*? \[/PAIR\]")
+
+
+def pair_text(adj, edges, s, d):
+    back = "yes" if (d, s) in edges else "no"
+    k = len((adj.get(s, set()) & adj.get(d, set())) - {s, d})
+    return f"[PAIR] back {back} common {k} [/PAIR]"
+
+
+def annotate(lines):
+    """Copy of a text with pair facts in each FOLLOW/UNFOLLOW line."""
+    edges, adj, out = set(), {}, []
+    for ln in lines:
+        if ln.startswith("[EVT] SIGNUP"):
+            edges, adj = set(), {}
+        elif ln.startswith("[EVT] GRAPH"):
+            edges = {tuple(x.split()) for x in re.findall(r"\((U\d+ U\d+) -?\d+\)", ln)}
+            adj = {}
+            for a, b in edges:
+                adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)
+        elif ln.startswith(EVENT):
+            p = C.parse(ln)
+            i = ln.index(" [+NODES]") if p["kind"] == "FOLLOW" else ln.index(" [-NODES]")
+            out.append(ln[:i] + " " + pair_text(adj, edges, p["src"], p["dst"]) + ln[i:])
+            if p["kind"] == "FOLLOW":
+                new = {(a, b) for a, b, _ in p["edges"]}
+                edges |= new
+            else:
+                new = set(p["edges"]); edges -= new
+            for a, b in new:                        # rebuild the two ends' neighbour sets
+                for x in (a, b):
+                    adj[x] = {v for u, v in edges if u == x} | {u for u, v in edges if v == x}
+            continue
+        out.append(ln)
+    return out
+
+
+def strip_pairs(text):
+    return PAIR.sub("", text)
+
+
+def candidates_with_facts(prompt_lines, pick, day):
+    """Candidate texts for the pair-facts model: the sentence up to and including [/PAIR]."""
+    nodes, edges, seen = C.state_from_lines(prompt_lines)
+    adj = {}
+    for a, b in edges:
+        adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)
+    at = counts_from_lines(prompt_lines)
+    cnt = lambda u: at.get(u, (0, 0)) if u in seen else (0, 0)
+    return [f"[EVT] {a} day={day} {s} ({cnt(s)[0]} {cnt(s)[1]}) {d} ({cnt(d)[0]} {cnt(d)[1]}) {pair_text(adj, edges, s, d)}"
+            for a, s, d in pick]
+
+
 def metrics(ranks):
     r = np.asarray(ranks, float)
     return {"hits@1": float(np.mean(r <= 1)), "hits@5": float(np.mean(r <= 5)), "MRR": float(np.mean(1 / r)),

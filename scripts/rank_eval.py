@@ -160,6 +160,7 @@ def main():
     ap.add_argument("--k", type=int, default=50)
     ap.add_argument("--budget", type=int, default=768, help="prompt tokens (whole sentences)")
     ap.add_argument("--max-prompts", type=int, default=0)
+    ap.add_argument("--pair-facts", action="store_true", help="round 3: model reads and writes [PAIR] facts")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tr, te = load(os.path.join(a.data, "train.jsonl")), load(os.path.join(a.data, "test.jsonl"))
@@ -185,7 +186,10 @@ def main():
     name = a.name or a.model
     ranks, per = [], []
     for j, (c, pl, tl, pick, texts, n) in enumerate(built):
-        s = M.score(pl, texts)
+        if a.pair_facts:
+            s = M.score(RK.annotate(pl), RK.candidates_with_facts(pl, pick, C.parse(tl)["day"]))
+        else:
+            s = M.score(pl, texts)
         r = RK.rank_of_true(s, rng); ranks.append(r)
         per.append(dict(creator=c, true=tl, candidates=len(texts), allowed=n, rank=r, best=" ".join(pick[int(np.argmax(s))])))
         if j % 500 == 0:
@@ -201,8 +205,11 @@ def main():
     preds, raw = [], []
     for j, (c, pl, tl) in enumerate(prompts):
         heads = ["[EVT] FOLLOW day=", "[EVT] UNFOLLOW day="]
-        sc = M.score(pl, heads)
-        txt = M.complete(pl, heads[int(np.argmax(sc))])
+        ml = RK.annotate(pl) if a.pair_facts else pl
+        sc = M.score(ml, heads)
+        txt = M.complete(ml, heads[int(np.argmax(sc))])
+        if a.pair_facts:
+            txt = RK.strip_pairs(txt)
         raw.append(txt)
         preds.append(E.first_event_line(txt, max_context_lines=0))
         if j % 100 == 0:

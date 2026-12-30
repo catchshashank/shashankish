@@ -91,6 +91,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-prompts", type=int, default=0, help="0 = all (smoke tests use a few)")
     ap.add_argument("--no-eval", action="store_true", help="train and save only (round 2 scores with rank_eval.py)")
+    ap.add_argument("--pair-facts", action="store_true", help="round 3: write [PAIR] facts into each FOLLOW/UNFOLLOW line")
     a = ap.parse_args()
     from transformers import AutoModelForCausalLM, AutoTokenizer
     torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed); random.seed(a.seed)
@@ -110,6 +111,11 @@ def main():
     params = [p for p in model.parameters() if p.requires_grad]
     print("trainable parameters", sum(p.numel() for p in params), flush=True)
     tr, va, te = (load(os.path.join(a.data, f"{k}.jsonl")) for k in ("train", "val", "test"))
+    if a.pair_facts:
+        from shashankish import ranking as RK
+        for r in tr + va:
+            r["lines"] = RK.annotate(r["lines"])
+        print("pair facts added, e.g.", tr[0]["lines"][3][:160], flush=True)
     enc_tr, enc_va = encode_texts(tok, tr), encode_texts(tok, va)
     print("train tokens", sum(len(x[0]) for x in enc_tr), flush=True)
     vb = [batch(enc_va, a.batch, a.seq_len, np.random.default_rng(1), tok.pad_token_id) for _ in range(4)]
