@@ -44,6 +44,15 @@ EDITS = {
     ],
 }
 
+RANKING_R3 = '# ---------------------------------------------------------------------------\n# round 3: pair facts written into every FOLLOW/UNFOLLOW line (grid D11)\n#   [EVT] FOLLOW day=d S (i o) D (i o) [PAIR] BACK YES COMMON 3 [/PAIR] [+NODES] ...\n# back: D already follows S; common: users tied to both S and D (either direction).\n# Both come from the network just before the event, so they hold no future information.\n# ---------------------------------------------------------------------------\nPAIR = re.compile(r" \\[PAIR\\] .*? \\[/PAIR\\]")\n\n\ndef pair_text(adj, edges, s, d):\n    back = "YES" if (d, s) in edges else "NO"\n    k = len((adj.get(s, set()) & adj.get(d, set())) - {s, d})\n    return f"[PAIR] BACK {back} COMMON {k} [/PAIR]"\n\n\ndef annotate(lines):\n    """Copy of a text with pair facts in each FOLLOW/UNFOLLOW line."""\n    edges, adj, out = set(), {}, []\n    for ln in lines:\n        if ln.startswith("[EVT] SIGNUP"):\n            edges, adj = set(), {}\n        elif ln.startswith("[EVT] GRAPH"):\n            edges = {tuple(x.split()) for x in re.findall(r"\\((U\\d+ U\\d+) -?\\d+\\)", ln)}\n            adj = {}\n            for a, b in edges:\n                adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)\n        elif ln.startswith(EVENT):\n            p = C.parse(ln)\n            i = ln.index(" [+NODES]") if p["kind"] == "FOLLOW" else ln.index(" [-NODES]")\n            out.append(ln[:i] + " " + pair_text(adj, edges, p["src"], p["dst"]) + ln[i:])\n            if p["kind"] == "FOLLOW":\n                for a, b, _ in p["edges"]:\n                    edges.add((a, b)); adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)\n            else:\n                for a, b in p["edges"]:\n                    edges.discard((a, b))\n                    if (b, a) not in edges:          # still tied the other way: stay neighbours\n                        adj.get(a, set()).discard(b); adj.get(b, set()).discard(a)\n            continue\n        out.append(ln)\n    return out\n\n\ndef strip_pairs(text):\n    return PAIR.sub("", text)\n\n\ndef candidates_with_facts(prompt_lines, pick, day):\n    """Candidate texts for the pair-facts model: the sentence up to and including [/PAIR]."""\n    nodes, edges, seen = C.state_from_lines(prompt_lines)\n    adj = {}\n    for a, b in edges:\n        adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)\n    at = counts_from_lines(prompt_lines)\n    cnt = lambda u: at.get(u, (0, 0)) if u in seen else (0, 0)\n    return [f"[EVT] {a} day={day} {s} ({cnt(s)[0]} {cnt(s)[1]}) {d} ({cnt(d)[0]} {cnt(d)[1]}) {pair_text(adj, edges, s, d)}"\n            for a, s, d in pick]\n\n\n'
+
+r = open("src/shashankish/ranking.py").read()
+if "def annotate(" not in r:
+    if r.count("def metrics(ranks):") != 1:
+        sys.exit("ranking.py: anchor not found")
+    open("src/shashankish/ranking.py", "w").write(r.replace("def metrics(ranks):", RANKING_R3 + "def metrics(ranks):"))
+    print("src/shashankish/ranking.py patched")
+
 for path, edits in EDITS.items():
     s = open(path).read()
     if "--pair-facts" in s:
