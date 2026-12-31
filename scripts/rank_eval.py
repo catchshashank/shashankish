@@ -117,7 +117,8 @@ class ScratchModel:
             keep = e + keep
         return keep or self.enc(lines[-1])[-self.budget:]
 
-    def score(self, lines, texts):
+    def score(self, lines, texts, skip=None):
+        """skip[i] = (a, b): leave candidate i's tokens a..b-1 out of its score (still read as context)."""
         torch = self.torch
         p = self.prompt_ids(lines)
         cands = [self.enc(t) for t in texts]
@@ -130,7 +131,11 @@ class ScratchModel:
         res = []
         for i, c in enumerate(cands):
             pos = torch.arange(len(p) - 1, len(p) + len(c) - 1, device=self.dev)
-            res.append(float(logp[i, pos, torch.tensor(c, device=self.dev)].sum()))
+            lp = logp[i, pos, torch.tensor(c, device=self.dev)]
+            if skip:
+                a, b = skip[i]
+                lp = torch.cat([lp[:a], lp[b:]])
+            res.append(float(lp.sum()))
         return res
 
     def complete(self, lines, prefix, max_new=320):
@@ -162,6 +167,7 @@ def main():
     ap.add_argument("--max-prompts", type=int, default=0)
     ap.add_argument("--pair-facts", action="store_true", help="round 3: model reads and writes [PAIR] facts")
     ap.add_argument("--fact-correction", action="store_true", help="with --pair-facts: score minus log share of moves with the same facts")
+    ap.add_argument("--skip-dst-counts", action="store_true", help="with --pair-facts (scratch): leave the target's (in out) out of the score")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tr, te = load(os.path.join(a.data, "train.jsonl")), load(os.path.join(a.data, "test.jsonl"))
@@ -188,7 +194,15 @@ def main():
     ranks, per = [], []
     for j, (c, pl, tl, pick, texts, n) in enumerate(built):
         if a.pair_facts:
-            s = M.score(RK.annotate(pl), RK.candidates_with_facts(pl, pick, C.parse(tl)["day"]))
+            full = RK.candidates_with_facts(pl, pick, C.parse(tl)["day"])
+            skip = None
+            if a.skip_dst_counts:            # do not score the target's counts: unknown for a newcomer
+                skip = []
+                for f in full:
+                    cut = f.index(" [PAIR]")
+                    head = f[:f.rindex("(", 0, cut) + 1]
+                    skip.append((len(M.enc(head)), len(M.enc(f[:cut]))))
+            s = M.score(RK.annotate(pl), full, skip) if skip else M.score(RK.annotate(pl), full)
             if a.fact_correction:
                 s = [x - q for x, q in zip(s, RK.fact_log_share(pl, pick))]
         else:
