@@ -68,4 +68,8 @@ case "$CELL" in
       python scripts/rank_eval.py --kind scratch --model runs/R3S/model.pt --name "scratch 13M, pair facts" --data data --out runs/R3S --pair-facts
     fi
     ;;
+  R3SC)   # round 3: re-score the saved pair-facts scratch model with the Bayes fact correction
+    python scripts/make_data.py --out data --platforms 10 --graph-every 0
+    python scripts/rank_eval.py --kind scratch --model /pilot/round2/R3S/R3S/model.pt --name "scratch 13M, pair facts, corrected" --data data --out runs/R3SC --pair-facts --fact-correction --max-prompts 1
+    ;;
 esac
