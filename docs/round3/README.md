@@ -19,11 +19,15 @@ Ranking candidates are written the same way, up to `[/PAIR]`, and scored by summ
 | Scratch 13M, no facts (round 2) | 0.238 | 0.358 | 0.318 |
 | Scratch 13M, pair facts | 0.136 | 0.351 | 0.251 |
 | Qwen2.5-0.5B LoRA, no facts (round 2) | 0.265 | 0.398 | 0.347 |
-| Qwen2.5-0.5B LoRA, pair facts | pending (job 6b357d658ed4b5948f9e6e8c) | | |
+| Qwen2.5-0.5B LoRA, pair facts (first scoring, with the bug below) | 0.113 | 0.337 | 0.232 |
+| **Scratch 13M, pair facts, target counts left out of the score** | **0.281** | **0.405** | **0.360** |
+| Scratch 13M, pair facts, target counts left out, Bayes fact correction | 0.261 | 0.401 | 0.346 |
 
-**Reading (scratch).** Worse, not better. Likely cause is the scoring, not the facts: summing
-log P(move, facts) rewards candidates whose facts are *common* ("BACK NO COMMON 0" — most allowed moves
-look like this) instead of facts that are *unusually likely for a chosen move*. The principled score is
-log P(move, facts) − log q(facts), with q the share of allowed moves that have those facts (a Bayes
-correction). That needs the facts part of each candidate's score kept separately; a re-score of the
-saved models is enough (no retraining).
+**Reading.** The first scoring was wrong: candidates included the target's `(in out)` counts, which
+for a newcomer the text never shows (we wrote `(0 0)`, the true lines carry platform counts), so every
+newcomer move was penalised. With those tokens left out of the score (`--skip-dst-counts`), the scratch
+model with pair facts reaches MRR 0.360 (round 2 without facts: 0.318), level with the rule (0.366) and
+ahead of it on hits@1 (0.281 vs 0.271). The Bayes fact correction is not needed (0.346).
+
+**Open.** The Qwen pair-facts model was not uploaded (the Hugging Face token expired before the job
+ended), so it must be retrained and scored with `--skip-dst-counts` (needs that option for HF models).
